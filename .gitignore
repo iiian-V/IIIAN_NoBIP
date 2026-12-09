@@ -1,0 +1,17 @@
+# Theos 빌드 산출물
+.theos/
+packages/
+obj/
+*.deb
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 로컬 진단 도구 (기기 IP 포함, 레포에 올리지 않음)
+tools/
+
+# 기타
+*.log
+.vscode/
+.idea/

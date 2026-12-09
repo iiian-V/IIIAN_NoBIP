@@ -1,0 +1,9 @@
+Package: com.iiian.nobip
+Name: NoBIP
+Version: 1.0.0
+Architecture: iphoneos-arm
+Description: 카메라 동영상 녹화 시작·종료음과 화면 기록 시작·종료음을 없앱니다 (한국판 강제음 기기, iOS 16).
+Maintainer: IIIAN
+Author: IIIAN
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000), firmware (>= 15.0)

@@ -1,0 +1,45 @@
+name: Build .deb
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install prerequisites (ldid, dpkg)
+        run: brew install ldid dpkg xz
+
+      - name: Clone Theos (RootHide fork)
+        run: |
+          git clone --recursive https://github.com/roothide/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Install iOS 16.5 SDK (sparse)
+        run: |
+          cd "$HOME/theos/sdks"
+          curl -L -o sdks.tar.gz https://github.com/theos/sdks/archive/refs/heads/master.tar.gz
+          tar -xzf sdks.tar.gz --strip-components=1 sdks-master/iPhoneOS16.5.sdk
+          rm sdks.tar.gz
+
+      - name: Build FINALPACKAGE (arm64e, roothide native)
+        env:
+          THEOS_PACKAGE_SCHEME: roothide
+        run: |
+          make clean
+          make package FINALPACKAGE=1
+
+      - name: Show packages
+        run: ls -la packages/
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nobip-deb
+          path: packages/*.deb
+          retention-days: 90
