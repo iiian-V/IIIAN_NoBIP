@@ -18,19 +18,27 @@
 #import <substrate.h>
 #import <objc/runtime.h>
 #import <dlfcn.h>
-#import <fcntl.h>
 #import <unistd.h>
-#import <errno.h>
 #import <string.h>
 #import <os/log.h>
+#import <os/lock.h>
 
 #define NB_SOUND_BEGIN_RECORD 1117
 #define NB_SOUND_END_RECORD   1118
-#define NB_STATUS_PATH "/var/mobile/Library/Logs/NoBIP_status.log"
 
 static NSString *gProc = @"?";
 
-// 진단: os_log(항상) + 단일 status 파일(샌드박스가 막으면 실패 원인을 os_log에 남김)
+// 진단 기록
+// 1.0.0의 status 파일은 Camera·replayd 둘 다 샌드박스에 막혀 생성되지 않았다(실측).
+// replayd는 sandbox_check상 /var/mobile/Library/Logs·Caches·/var/tmp·자기 NSTemporaryDirectory·jbroot까지 전부 쓰기 거부.
+// → 프로세스 메모리 안의 상태 버퍼(export 심볼)에 기록하고, PC 수집 스크립트가 frida로 두 프로세스의 버퍼를 읽어
+//   하나의 status 파일로 합친다. os_log에도 같은 내용을 남긴다.
+#define NB_STATUS_CAP 16384
+__attribute__((visibility("default"), used)) char NoBIPStatusLog[NB_STATUS_CAP];
+__attribute__((visibility("default"), used)) unsigned int NoBIPStatusLen = 0;
+__attribute__((visibility("default"), used)) unsigned int NoBIPStatusDropped = 0;  // 버퍼가 넘쳐 앞에서 잘라낸 바이트 수
+static os_unfair_lock gStatusLock = OS_UNFAIR_LOCK_INIT;
+
 static void NBStatus(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 static void NBStatus(NSString *fmt, ...) {
     va_list ap;
@@ -40,16 +48,23 @@ static void NBStatus(NSString *fmt, ...) {
 
     NSString *line = [NSString stringWithFormat:@"%.3f [%@ pid=%d] %@\n",
                       [[NSDate date] timeIntervalSince1970], gProc, getpid(), body];
-    os_log(OS_LOG_DEFAULT, "[NoBIP] %{public}s", line.UTF8String);
-
-    int fd = open(NB_STATUS_PATH, O_WRONLY | O_APPEND | O_CREAT, 0644);
-    if (fd < 0) {
-        os_log(OS_LOG_DEFAULT, "[NoBIP] status 파일 열기 실패 errno=%d (%{public}s)", errno, strerror(errno));
-        return;
-    }
     const char *s = line.UTF8String;
-    write(fd, s, strlen(s));
-    close(fd);
+    os_log(OS_LOG_DEFAULT, "[NoBIP] %{public}s", s);
+
+    size_t n = strlen(s);
+    if (n >= NB_STATUS_CAP / 2) n = NB_STATUS_CAP / 2 - 1;
+    os_unfair_lock_lock(&gStatusLock);
+    if (NoBIPStatusLen + n >= NB_STATUS_CAP) {
+        // 앞쪽 절반을 버리고 최근 기록을 남김(버린 양은 NoBIPStatusDropped에 누적)
+        unsigned int cut = NB_STATUS_CAP / 2;
+        memmove(NoBIPStatusLog, NoBIPStatusLog + cut, NoBIPStatusLen - cut);
+        NoBIPStatusLen -= cut;
+        NoBIPStatusDropped += cut;
+    }
+    memcpy(NoBIPStatusLog + NoBIPStatusLen, s, n);
+    NoBIPStatusLen += (unsigned int)n;
+    NoBIPStatusLog[NoBIPStatusLen] = '\0';
+    os_unfair_lock_unlock(&gStatusLock);
 }
 
 #pragma mark - Camera

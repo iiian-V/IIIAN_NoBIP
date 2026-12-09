@@ -1,0 +1,8 @@
+#!/bin/sh
+# NoBIP: 트윅은 프로세스가 새로 시작될 때만 주입·해제된다.
+# 리스프링으로는 replayd(화면 기록 데몬)가 재시작되지 않아 설치·제거가 반영되지 않으므로 직접 재시작한다.
+# replayd는 일반 종료 신호(SIGTERM)로 바로 내려가지 않은 실측 사례가 있어 -9를 쓴다. 화면 기록 요청 시 launchd가 다시 띄운다.
+# 주의: 화면 기록 중에 설치·제거하면 진행 중인 기록이 끊긴다.
+killall -9 replayd >/dev/null 2>&1
+killall -9 Camera >/dev/null 2>&1
+exit 0

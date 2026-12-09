@@ -1,0 +1,4 @@
+layout/DEBIAN/* text eol=lf
+*.x text eol=lf
+Makefile text eol=lf
+control text eol=lf
