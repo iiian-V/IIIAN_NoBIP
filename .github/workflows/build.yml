@@ -7,7 +7,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # macOS arm64 러너가 용량 부족으로 배정되지 않아(2026-12-09, "not acquired by Runner ... after multiple attempts") Intel 러너 사용
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
